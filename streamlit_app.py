@@ -3,526 +3,746 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import os
-import sys
 import html
-
-# Import error analyzer
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from datetime import datetime
 from utils.error_analyzer import analyze_input
 
-# Page configuration
+# --------------------------------------------------
+# PAGE CONFIGURATION
+# --------------------------------------------------
+
 st.set_page_config(
     page_title="PyFix AI",
     page_icon="🐍",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-# Custom CSS
+# --------------------------------------------------
+# LOAD DATASET
+# --------------------------------------------------
+
+DATASET_PATH = os.path.join("data", "error_dataset.csv")
+
+if os.path.exists(DATASET_PATH):
+    df = pd.read_csv(DATASET_PATH)
+else:
+    df = pd.DataFrame(
+        columns=[
+            "error_message",
+            "error_type",
+            "explanation",
+            "suggested_fix"
+        ]
+    )
+
+total_records = len(df)
+total_categories = (
+    df["error_type"].nunique()
+    if not df.empty else 0
+)
+
+# --------------------------------------------------
+# SESSION STATE
+# --------------------------------------------------
+
+if "history" not in st.session_state:
+    st.session_state.history = []
+
+# --------------------------------------------------
+# CUSTOM CSS
+# --------------------------------------------------
+
 st.markdown("""
 <style>
 
-/* Main background */
+/* MAIN BACKGROUND */
+
 .stApp {
-    background-color: #F7F5FF;
-    color: #30204F;
+    background-color: #F5F3FF;
+    color: #29205C !important;
 }
 
-/* Main headings */
+/* MAIN CONTENT */
+
+.main .block-container {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}
+
+/* ALL GENERAL TEXT */
+
+.stApp p,
+.stApp li,
+.stApp label,
+.stApp span {
+    color: #29205C;
+}
+
+/* HEADINGS */
+
 h1, h2, h3, h4 {
-    color: #4B2C85 !important;
+    color: #393078 !important;
     font-weight: 800 !important;
 }
 
-/* General paragraph text */
-.stApp p,
-.stApp li {
-    color: #30204F !important;
+/* SIDEBAR */
+
+section[data-testid="stSidebar"] {
+    background-color: #E9E4FF;
 }
 
-/* Sidebar */
-[data-testid="stSidebar"] {
-    background-color: #EAE4FF !important;
-}
-
-[data-testid="stSidebar"] p,
-[data-testid="stSidebar"] label,
-[data-testid="stSidebar"] span {
-    color: #30204F !important;
-    font-weight: 600 !important;
-}
-
-/* Main title */
-.main-title {
-    color: #4B2C85 !important;
-    font-size: 38px;
-    font-weight: 800;
-}
-
-/* Subtitle */
-.subtitle {
-    color: #55496D !important;
-    font-size: 16px;
+section[data-testid="stSidebar"] * {
+    color: #302568 !important;
     font-weight: 600;
 }
 
-/* Metrics */
-[data-testid="stMetric"] {
-    background-color: #FFFFFF !important;
-    padding: 18px;
-    border-radius: 12px;
-    border: 2px solid #D8C9F5;
+/* SIDEBAR RADIO */
+
+section[data-testid="stSidebar"] div[role="radiogroup"] label {
+    background-color: #FFFFFF;
+    padding: 10px;
+    border-radius: 9px;
+    margin-bottom: 7px;
 }
 
-[data-testid="stMetricLabel"],
-[data-testid="stMetricLabel"] p {
-    color: #55496D !important;
+/* METRIC CARDS */
+
+div[data-testid="stMetric"] {
+    background-color: #FFFFFF;
+    border: 1px solid #D8CEFF;
+    padding: 18px;
+    border-radius: 15px;
+    box-shadow: 0 3px 10px rgba(75, 55, 150, 0.08);
+}
+
+div[data-testid="stMetric"] label,
+div[data-testid="stMetric"] label p {
+    color: #51458C !important;
     font-weight: 700 !important;
 }
 
-[data-testid="stMetricValue"],
-[data-testid="stMetricValue"] div {
-    color: #4B2C85 !important;
+div[data-testid="stMetric"] [data-testid="stMetricValue"] {
+    color: #4936A3 !important;
     font-weight: 800 !important;
 }
 
-/* Feature cards */
+/* FEATURE CARDS */
+
 .feature-card {
-    background-color: #FFFFFF !important;
-    border: 2px solid #D8C9F5;
-    border-radius: 14px;
-    padding: 22px;
+    background-color: #FFFFFF;
+    border: 1px solid #D8CEFF;
+    border-radius: 15px;
+    padding: 20px;
     min-height: 145px;
     margin-bottom: 15px;
-    box-shadow: 0 3px 8px rgba(75, 44, 133, 0.08);
+    box-shadow: 0 3px 10px rgba(75, 55, 150, 0.08);
 }
 
-.feature-card h4 {
-    color: #4B2C85 !important;
+.feature-card h3 {
+    color: #4936A3 !important;
     font-size: 19px;
     font-weight: 800;
-    margin-top: 0;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
 }
 
 .feature-card p {
-    color: #30204F !important;
+    color: #29205C !important;
     font-size: 15px;
     font-weight: 600;
     line-height: 1.6;
-    margin-bottom: 0;
 }
 
-/* Text area */
-.stTextArea label {
-    color: #30204F !important;
-    font-weight: 700 !important;
-}
+/* TEXT AREA */
 
-.stTextArea textarea {
+div[data-testid="stTextArea"] textarea {
     background-color: #FFFFFF !important;
-    color: #24183D !important;
-    border: 2px solid #B9A6E8 !important;
-    border-radius: 10px !important;
-    font-size: 16px !important;
-    font-weight: 500 !important;
-    caret-color: #5B3FA3 !important;
-}
-
-.stTextArea textarea::placeholder {
-    color: #777080 !important;
-    opacity: 1 !important;
-}
-
-/* Buttons */
-div.stButton > button {
-    background-color: #7655C9 !important;
-    color: #FFFFFF !important;
-    border-radius: 10px;
-    border: none;
-    padding: 10px 24px;
-    font-weight: 700 !important;
-}
-
-div.stButton > button p {
-    color: #FFFFFF !important;
-}
-
-div.stButton > button:hover {
-    background-color: #5B3FA3 !important;
-}
-
-/* Error history expanders */
-[data-testid="stExpander"] {
-    background-color: #FFFFFF !important;
-    border: 2px solid #D8C9F5 !important;
+    color: #1F2937 !important;
+    -webkit-text-fill-color: #1F2937 !important;
+    font-size: 17px !important;
+    font-weight: 600 !important;
+    border: 2px solid #8B7CF6 !important;
     border-radius: 12px !important;
+    opacity: 1 !important;
+    caret-color: #4936A3 !important;
 }
 
-[data-testid="stExpander"] summary {
-    background-color: #FFFFFF !important;
-    color: #4B2C85 !important;
-    font-weight: 800 !important;
-}
-
-[data-testid="stExpander"] summary span {
-    color: #4B2C85 !important;
-}
-
-[data-testid="stExpander"] [data-testid="stExpanderDetails"] {
-    background-color: #FFFFFF !important;
-    color: #30204F !important;
-}
-
-[data-testid="stExpander"] p {
-    color: #30204F !important;
-}
-
-/* Result card */
-.result-card {
-    background-color: #FFFFFF;
-    padding: 22px;
-    border-radius: 14px;
-    border: 2px solid #D8C9F5;
-    margin-top: 12px;
-}
-
-.result-card h3 {
-    color: #4B2C85 !important;
-}
-
-.result-card p {
-    color: #30204F !important;
-    font-size: 15px;
-    font-weight: 600;
-}
-
-/* Alerts */
-[data-testid="stAlert"] {
-    background-color: #FFFFFF !important;
-    border-radius: 10px;
-}
-
-[data-testid="stAlert"] p {
-    color: #30204F !important;
+div[data-testid="stTextArea"] textarea::placeholder {
+    color: #4B5563 !important;
+    -webkit-text-fill-color: #4B5563 !important;
+    opacity: 1 !important;
     font-weight: 600 !important;
 }
 
-/* Code blocks */
-[data-testid="stCode"] {
-    background-color: #F0EBFA !important;
+div[data-testid="stTextArea"] label,
+div[data-testid="stTextArea"] label p {
+    color: #29205C !important;
+    font-size: 17px !important;
+    font-weight: 800 !important;
 }
 
-/* Captions */
-[data-testid="stCaptionContainer"] p {
-    color: #55496D !important;
+/* BUTTONS */
+
+div.stButton > button {
+    background-color: #7057D9 !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    border-radius: 10px !important;
+    min-height: 43px;
+    font-size: 16px !important;
+    font-weight: 800 !important;
+    opacity: 1 !important;
+}
+
+div.stButton > button p,
+div.stButton > button span {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    font-weight: 800 !important;
+    opacity: 1 !important;
+}
+
+div.stButton > button:hover {
+    background-color: #5940BE !important;
+    border: 1px solid #4936A3 !important;
+}
+
+/* RESULT CARDS */
+
+.result-card {
+    background-color: #FFFFFF;
+    border: 2px solid #C8B9FF;
+    border-radius: 14px;
+    padding: 20px;
+    margin-top: 12px;
+    margin-bottom: 15px;
+}
+
+.result-card h3 {
+    color: #4936A3 !important;
+    font-weight: 800 !important;
+}
+
+.result-card p {
+    color: #29205C !important;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.6;
+}
+
+/* ALERTS */
+
+div[data-testid="stAlert"] {
+    background-color: #FFFFFF !important;
+    border: 1px solid #C8B9FF !important;
+    border-radius: 12px !important;
+}
+
+div[data-testid="stAlert"] p,
+div[data-testid="stAlert"] span {
+    color: #29205C !important;
+    font-weight: 700 !important;
+    opacity: 1 !important;
+}
+
+/* EXPANDERS */
+
+div[data-testid="stExpander"] {
+    background-color: #FFFFFF !important;
+    border: 1px solid #C8B9FF !important;
+    border-radius: 12px !important;
+}
+
+div[data-testid="stExpander"] summary,
+div[data-testid="stExpander"] summary span,
+div[data-testid="stExpander"] summary p {
+    color: #29205C !important;
+    font-weight: 800 !important;
+}
+
+/* CODE BLOCKS */
+
+.stCode,
+.stCode code,
+pre,
+code {
+    color: #29205C !important;
+    background-color: #F0EDFF !important;
+    font-weight: 600 !important;
+}
+
+/* CAPTIONS */
+
+.stCaption,
+div[data-testid="stCaptionContainer"] p {
+    color: #51458C !important;
+    font-weight: 600 !important;
+}
+
+/* DIVIDER */
+
+hr {
+    border-color: #D8CEFF !important;
 }
 
 </style>
 """, unsafe_allow_html=True)
 
 
-# Load dataset
-df = pd.read_csv("data/error_dataset.csv")
+# --------------------------------------------------
+# SIDEBAR NAVIGATION
+# --------------------------------------------------
 
-
-# Session state
-if "history" not in st.session_state:
-    st.session_state.history = []
-
-
-# Sidebar
 st.sidebar.title("🐍 PyFix AI")
-st.sidebar.caption("Intelligent Python Debugging Assistant")
+st.sidebar.caption("Python Error Detection Assistant")
+
+st.sidebar.markdown("---")
 
 page = st.sidebar.radio(
-    "Navigation",
-    ["Dashboard", "Code Analyzer", "Error History", "About"]
+    "NAVIGATION",
+    [
+        "Dashboard",
+        "Code Analyzer",
+        "Error History",
+        "About"
+    ]
 )
 
+st.sidebar.markdown("---")
+st.sidebar.caption("Intelligent Python Debugging")
 
-# ==================================
-# DASHBOARD
-# ==================================
+
+# --------------------------------------------------
+# DASHBOARD PAGE
+# --------------------------------------------------
 
 if page == "Dashboard":
 
-    st.markdown(
-        '<div class="main-title">Welcome to PyFix AI</div>',
-        unsafe_allow_html=True
+    st.title("🐍 PyFix AI Dashboard")
+
+    st.write(
+        "Welcome to PyFix AI – your intelligent "
+        "Python error detection and debugging assistant."
     )
 
-    st.markdown(
-        '<div class="subtitle">Your intelligent assistant for understanding Python errors.</div>',
-        unsafe_allow_html=True
-    )
+    st.markdown("---")
 
-    st.write("")
+    # METRICS
 
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.metric("Dataset Records", len(df))
+        st.metric(
+            "Dataset Records",
+            total_records
+        )
 
     with col2:
-        st.metric("Error Categories", df["error_type"].nunique())
+        st.metric(
+            "Error Categories",
+            total_categories
+        )
 
     with col3:
-        st.metric("Recent Analyses", len(st.session_state.history))
-
-    st.write("")
-
-    # Chart
-    st.subheader("📊 Error Dataset Overview")
-
-    error_counts = df["error_type"].value_counts().reset_index()
-    error_counts.columns = ["Error Type", "Count"]
-
-    fig = px.bar(
-        error_counts,
-        x="Error Type",
-        y="Count",
-        color="Count",
-        title="Distribution of Python Error Categories",
-        color_continuous_scale="Purples"
-    )
-
-    fig.update_layout(
-        plot_bgcolor="#FFFFFF",
-        paper_bgcolor="#FFFFFF",
-        font=dict(
-            family="Arial",
-            color="#30204F",
-            size=13
-        ),
-        title_font=dict(
-            color="#4B2C85",
-            size=20
-        ),
-        xaxis=dict(
-            title_font=dict(color="#30204F"),
-            tickfont=dict(color="#30204F", size=11),
-            tickangle=-35
-        ),
-        yaxis=dict(
-            title_font=dict(color="#30204F"),
-            tickfont=dict(color="#30204F")
+        st.metric(
+            "Recent Analyses",
+            len(st.session_state.history)
         )
-    )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.markdown("---")
 
-    # Features
-    st.subheader("✨ Features")
+    # ERROR DISTRIBUTION
 
-    c1, c2 = st.columns(2)
+    st.subheader("📊 Error Category Distribution")
 
-    with c1:
+    if not df.empty and "error_type" in df.columns:
+
+        error_counts = (
+            df["error_type"]
+            .value_counts()
+            .reset_index()
+        )
+
+        error_counts.columns = [
+            "Error Type",
+            "Count"
+        ]
+
+        fig = px.bar(
+            error_counts,
+            x="Error Type",
+            y="Count",
+            color="Count",
+            title="Python Error Categories",
+            text="Count",
+            color_continuous_scale="Purples"
+        )
+
+        fig.update_layout(
+            plot_bgcolor="#FFFFFF",
+            paper_bgcolor="#FFFFFF",
+            font=dict(
+                color="#29205C",
+                size=13
+            ),
+            title_font_color="#393078",
+            xaxis_title="Error Type",
+            yaxis_title="Number of Records"
+        )
+
+        fig.update_traces(
+            textposition="outside"
+        )
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
+
+    else:
+        st.info("No dataset records available.")
+
+    st.markdown("---")
+
+    # FEATURES
+
+    st.subheader("✨ Main Features")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
         st.markdown("""
         <div class="feature-card">
-            <h4>🔍 Code Analysis</h4>
-            <p>Check Python code for syntax and indentation errors.</p>
+            <h3>🔍 Code Analysis</h3>
+            <p>
+                Analyze Python code and identify basic
+                syntax and indentation errors.
+            </p>
         </div>
         """, unsafe_allow_html=True)
 
         st.markdown("""
         <div class="feature-card">
-            <h4>🤖 ML Error Classification</h4>
-            <p>Classify pasted Python error messages using machine learning.</p>
+            <h3>🤖 ML Error Classification</h3>
+            <p>
+                Uses a trained machine learning model
+                to classify supplied Python error messages.
+            </p>
         </div>
         """, unsafe_allow_html=True)
 
-    with c2:
+    with col2:
         st.markdown("""
         <div class="feature-card">
-            <h4>💡 Suggested Fixes</h4>
-            <p>Get explanations and suggested solutions from the dataset.</p>
+            <h3>💡 Suggested Fixes</h3>
+            <p>
+                Displays explanations and suggested
+                corrections for recognized error categories.
+            </p>
         </div>
         """, unsafe_allow_html=True)
 
         st.markdown("""
         <div class="feature-card">
-            <h4>📜 Error History</h4>
-            <p>Review your recent analysis results during this session.</p>
+            <h3>📜 Analysis History</h3>
+            <p>
+                Review previous analyses during
+                the current application session.
+            </p>
         </div>
         """, unsafe_allow_html=True)
 
 
-# ==================================
-# CODE ANALYZER
-# ==================================
+# --------------------------------------------------
+# CODE ANALYZER PAGE
+# --------------------------------------------------
 
 elif page == "Code Analyzer":
 
-    st.markdown(
-        '<div class="main-title">🔍 Python Code Analyzer</div>',
-        unsafe_allow_html=True
+    st.title("🔎 Python Code Analyzer")
+
+    st.write(
+        "Enter Python code or paste a Python error message "
+        "to analyze it."
     )
 
-    st.markdown(
-        '<div class="subtitle">Paste Python code or a Python error message below.</div>',
-        unsafe_allow_html=True
+    st.markdown("---")
+
+    user_code = st.text_area(
+        "Enter Python Code or Error Message",
+        placeholder="Example:\nprint(unknown_variable)",
+        height=220,
+        key="code_input"
     )
 
-    st.write("")
-
-    user_input = st.text_area(
-        "Enter your Python code or error message",
-        height=260,
-        placeholder="Example:\nprint(unknown_variable)"
+    analyze_button = st.button(
+        "🔎 Analyze Code",
+        use_container_width=True
     )
 
-    if st.button("Analyze Now"):
+    if analyze_button:
 
-        if user_input.strip():
+        if not user_code.strip():
 
-            result = analyze_input(user_input)
-
-            st.session_state.history.insert(0, {
-                "input": user_input,
-                "result": result
-            })
-
-            if result["status"] == "success":
-
-                st.success(result["message"])
-                st.info(result["details"])
-
-            elif result["status"] == "error_detected":
-
-                st.error("Python Error Detected")
-
-                error_type = html.escape(str(result.get("error_type", "")))
-                explanation = html.escape(str(result.get("explanation", "")))
-                suggested_fix = html.escape(str(result.get("suggested_fix", "")))
-
-                st.markdown(
-                    f"""
-                    <div class="result-card">
-                        <h3>{error_type}</h3>
-                        <p><b>Explanation:</b> {explanation}</p>
-                        <p><b>Suggested Fix:</b> {suggested_fix}</p>
-                    </div>
-                    """,
-                    unsafe_allow_html=True
-                )
-
-                if "line" in result:
-                    st.warning(f"Error near line {result['line']}.")
-
-            else:
-                st.warning(result.get("message", "Unable to analyze input."))
+            st.warning(
+                "Please enter Python code or an error message."
+            )
 
         else:
-            st.warning("Please enter code or an error message.")
+
+            with st.spinner("Analyzing your input..."):
+
+                try:
+                    result = analyze_input(user_code)
+
+                    st.markdown("---")
+                    st.subheader("📋 Analysis Result")
+
+                    # SUCCESS RESULT
+
+                    if result.get("status") == "success":
+
+                        st.success(
+                            result.get(
+                                "message",
+                                "No syntax errors detected!"
+                            )
+                        )
+
+                        details = html.escape(
+                            str(result.get("details", ""))
+                        )
+
+                        st.markdown(
+                            f"""
+                            <div class="result-card">
+                                <h3>✅ Analysis Details</h3>
+                                <p>{details}</p>
+                            </div>
+                            """,
+                            unsafe_allow_html=True
+                        )
+
+                    # ERROR RESULT
+
+                    elif result.get("status") == "error_detected":
+
+                        error_type = html.escape(
+                            str(result.get("error_type", "Unknown Error"))
+                        )
+
+                        explanation = html.escape(
+                            str(result.get("explanation", ""))
+                        )
+
+                        suggested_fix = html.escape(
+                            str(result.get("suggested_fix", ""))
+                        )
+
+                        st.error(
+                            f"Detected Error: {error_type}"
+                        )
+
+                        st.markdown(
+                            f"""
+                            <div class="result-card">
+                                <h3>⚠️ Error Type</h3>
+                                <p>{error_type}</p>
+                            </div>
+
+                            <div class="result-card">
+                                <h3>📖 Explanation</h3>
+                                <p>{explanation}</p>
+                            </div>
+
+                            <div class="result-card">
+                                <h3>💡 Suggested Fix</h3>
+                                <p>{suggested_fix}</p>
+                            </div>
+                            """,
+                            unsafe_allow_html=True
+                        )
+
+                        if result.get("line") is not None:
+                            st.info(
+                                f"Error line: {result['line']}"
+                            )
+
+                    else:
+
+                        st.warning(
+                            result.get(
+                                "message",
+                                "Unable to analyze the input."
+                            )
+                        )
+
+                    # SAVE HISTORY
+
+                    st.session_state.history.append({
+                        "time": datetime.now().strftime(
+                            "%d-%m-%Y %H:%M:%S"
+                        ),
+                        "input": user_code,
+                        "result": result
+                    })
+
+                except Exception as error:
+
+                    st.error(
+                        "An unexpected error occurred during analysis."
+                    )
+
+                    st.code(str(error))
 
 
-# ==================================
-# ERROR HISTORY
-# ==================================
+# --------------------------------------------------
+# ERROR HISTORY PAGE
+# --------------------------------------------------
 
 elif page == "Error History":
 
-    st.markdown(
-        '<div class="main-title">📜 Error History</div>',
-        unsafe_allow_html=True
+    st.title("📜 Error Analysis History")
+
+    st.write(
+        "View the analyses performed during this application session."
     )
 
-    st.caption(
-        "Your analysis history is stored during this Streamlit session."
-    )
+    st.markdown("---")
 
-    st.write("")
+    history = st.session_state.history
 
-    if st.session_state.history:
+    if history:
 
-        for index, item in enumerate(st.session_state.history):
+        st.metric(
+            "Total Analyses",
+            len(history)
+        )
 
-            with st.expander(f"Analysis {index + 1}"):
+        for index, item in enumerate(
+            reversed(history),
+            start=1
+        ):
+
+            with st.expander(
+                f"Analysis {index} - {item['time']}"
+            ):
 
                 st.markdown("**Input:**")
-                st.code(item["input"])
 
-                st.markdown("**Result:**")
+                st.code(
+                    item["input"],
+                    language="python"
+                )
 
                 result = item["result"]
 
-                if result["status"] == "error_detected":
-                    st.markdown(
-                        f"**Error Type:** {result.get('error_type', 'Unknown')}"
-                    )
+                st.markdown("**Result:**")
+
+                st.write(
+                    "Status:",
+                    result.get("status", "Unknown")
+                )
+
+                if result.get("error_type"):
                     st.write(
-                        "**Explanation:**",
-                        result.get("explanation", "")
+                        "Error Type:",
+                        result["error_type"]
                     )
+
+                if result.get("message"):
                     st.write(
-                        "**Suggested Fix:**",
-                        result.get("suggested_fix", "")
+                        "Message:",
+                        result["message"]
                     )
 
-                elif result["status"] == "success":
-                    st.success(result.get("message", "Analysis completed."))
-                    st.write(result.get("details", ""))
+                if result.get("explanation"):
+                    st.write(
+                        "Explanation:",
+                        result["explanation"]
+                    )
 
-                else:
-                    st.write(result)
+                if result.get("suggested_fix"):
+                    st.write(
+                        "Suggested Fix:",
+                        result["suggested_fix"]
+                    )
 
-        if st.button("Clear History"):
+        st.markdown("---")
+
+        if st.button(
+            "🗑️ Clear History",
+            use_container_width=True
+        ):
+
             st.session_state.history = []
+
             st.rerun()
 
     else:
-        st.info("No analysis history available yet.")
+
+        st.info(
+            "No analysis history available. "
+            "Analyze some Python code first."
+        )
 
 
-# ==================================
-# ABOUT
-# ==================================
+# --------------------------------------------------
+# ABOUT PAGE
+# --------------------------------------------------
 
 elif page == "About":
 
-    st.markdown(
-        '<div class="main-title">About PyFix AI</div>',
-        unsafe_allow_html=True
-    )
-
-    st.write("")
+    st.title("ℹ️ About PyFix AI")
 
     st.markdown("""
-    <div class="feature-card">
-        <h4>🐍 Project Overview</h4>
-        <p>PyFix AI is an intelligent Python error detection and debugging
-        assistant designed to help beginners understand common Python errors.</p>
+    <div class="result-card">
+        <h3>🐍 Project Overview</h3>
+        <p>
+            PyFix AI is an intelligent Python error detection
+            and debugging assistant. It helps users understand
+            common Python errors through code analysis and
+            machine learning-based error classification.
+        </p>
+    </div>
+
+    <div class="result-card">
+        <h3>⚙️ Technologies Used</h3>
+        <p>
+            Python<br>
+            Streamlit<br>
+            Pandas<br>
+            Scikit-learn<br>
+            TF-IDF Vectorization<br>
+            Linear Support Vector Classification<br>
+            Plotly<br>
+            Python AST
+        </p>
+    </div>
+
+    <div class="result-card">
+        <h3>🚀 Working Process</h3>
+        <p>
+            1. User enters Python code or an error message.<br>
+            2. AST checks basic syntax and indentation.<br>
+            3. The trained ML model classifies supplied error messages.<br>
+            4. The application displays explanations and suggested fixes.<br>
+            5. Analysis results are stored in session history.
+        </p>
+    </div>
+
+    <div class="result-card">
+        <h3>⚠️ Project Limitations</h3>
+        <p>
+            This is an educational prototype. It does not execute
+            submitted code or guarantee detection of every runtime
+            error. ML predictions depend on the training dataset.
+        </p>
     </div>
     """, unsafe_allow_html=True)
 
-    st.subheader("🛠 Technologies Used")
+    st.markdown("---")
 
-    st.markdown("""
-    - Python
-    - Streamlit
-    - Scikit-learn
-    - TF-IDF Vectorization
-    - Linear Support Vector Classification
-    - Pandas
-    - Plotly
-    - Python AST
-    """)
-
-    st.subheader("⚙️ Machine Learning Workflow")
-
-    st.markdown("""
-    1. Load the Python error dataset.
-    2. Convert error messages into numerical features using TF-IDF.
-    3. Train a Linear SVC classification model.
-    4. Predict error categories from pasted error messages.
-    5. Display explanations and suggested fixes.
-    """)
-
-    st.subheader("📌 Project Limitation")
-
-    st.write("""
-    The model is trained on a small sample dataset. Its predictions
-    are experimental and may not correctly classify every error.
-
-    The code analyzer checks syntax but does not detect all runtime errors.
-    """)
+    st.caption(
+        "PyFix AI | Intelligent Python Error Detection and Debugging Assistant"
+    )
